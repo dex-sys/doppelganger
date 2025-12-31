@@ -1,0 +1,81 @@
+# Doppelganger
+
+**Doppelganger** is a high-performance, multi-modal Race Condition exploitation tool written in Go. It is designed to test web applications for concurrency vulnerabilities by synchronizing requests with extreme precision.
+
+## Features
+
+- **Multiple Attack Modes**:
+  - **Flood**: Standard concurrent request flooding.
+  - **Last-Byte Sync**: Synchronizes the sending of the last byte of the request body to maximize overlap.
+  - **HTTP/2 Single Packet**: Multiplexes multiple requests into a single TCP packet using HTTP/2 frames for perfect server-side processing parallelism.
+- **Request Parsing**: Import raw requests directly from Burp Suite.
+- **Payload Templating**: Dynamic payloads with UUIDs, timestamps, and random values to bypass caches or uniqueness checks.
+- **Detailed Analysis**: Automatic analysis of response codes and sizes to identify potential race conditions.
+- **Warm-up Mode**: Pre-flight requests to prime the server's connection pool.
+
+## Installation
+
+Ensure you have Go 1.21+ installed.
+
+```bash
+git clone https://github.com/yourusername/doppelganger.git
+cd doppelganger
+make build
+```
+
+## Usage
+
+### Basic Usage
+
+Reflect a simple POST request 20 times:
+
+```bash
+./bin/doppelganger -url https://target.com/api/redeem -method POST -payload "code=GIFT10" -threads 20
+```
+
+### Modes
+
+#### 1. Last-Byte Synchronization (Default for HTTP/1.1)
+
+Delays the final byte of the request until all connections are ready, then releases them simultaneously.
+
+```bash
+./bin/doppelganger -url https://target.com/api/coupon -attack lastbyte -threads 30
+```
+
+#### 2. HTTP/2 Single Packet Attack (The "Magic" Bullet)
+
+Uses HTTP/2 multiplexing to send multiple HEADERS or DATA frames in a single TCP packet.
+
+```bash
+./bin/doppelganger -url https://target.com/api/transfer -attack h2 -threads 50
+```
+
+### Using Burp Headers
+
+Save a request from Burp Suite to a file (e.g., `req.txt`) and run:
+
+```bash
+./bin/doppelganger -req req.txt -attack h2 -threads 40
+```
+
+### Templating
+
+You can use flexible placeholders in your URL, Headers, or Body:
+
+- `{{uuid}}`: Random UUID v4
+- `{{random_int:1000:9999}}`: Random integer between range
+- `{{timestamp}}`: Current Unix timestamp
+
+Example:
+```bash
+./bin/doppelganger -url "https://site.com/user/{{uuid}}/vote" -threads 10
+```
+
+## Disclaimer
+
+This tool is for educational and security testing purposes only. Use it only on systems you own or have explicit permission to test. The authors are not responsible for any misuse.
+
+## License
+
+MIT License.
