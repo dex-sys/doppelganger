@@ -11,6 +11,18 @@ import (
 )
 
 func main() {
+	// Banner printing logic to avoid duplication
+	bannerPrinted := false
+	printBanner := func(out *os.File) {
+		if !bannerPrinted {
+			fmt.Fprint(out, utils.Banner)
+			bannerPrinted = true
+		}
+	}
+
+	// Print Banner on startup (Stdout)
+	printBanner(os.Stdout)
+
 	// --- Objective Configuration ---
 	urlPtr := flag.String("url", "", "[Required] URL of the target endpoint.")
 	methodPtr := flag.String("method", "POST", "HTTP verb to use (GET, POST, PUT, etc).")
@@ -38,6 +50,13 @@ func main() {
 
 	// Customize help message
 	flag.Usage = func() {
+		// If banner hasn't been printed yet (which it has at start, but just in case logic changes)
+		// Or if we specifically want it in stderr for help, even if it was on stdout?
+		// If we print to stdout at start, and now we are printing help to stderr.
+		// If user reads both on console, they see duplicate.
+		// So checking bannerPrinted is correct to avoid visual duplication on console.
+		printBanner(os.Stderr)
+
 		fmt.Fprintf(os.Stderr, "\n Race Condition Automator - By Azazxl\n")
 		fmt.Fprintf(os.Stderr, "Usage: %s [options]\n\n Options:\n", os.Args[0])
 		flag.PrintDefaults()
