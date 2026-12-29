@@ -62,6 +62,8 @@ Save a request from Burp Suite to a file (e.g., `req.txt`) and run:
 ./bin/doppelganger -req req.txt -attack h2 -threads 40
 ```
 
+> **HTTP/2 requests from Burp** use a request line like `GET /path HTTP/2`. Doppelganger accepts these (and `HTTP/3`): the version in the file is normalized for parsing and the request is rebuilt before sending, so the actual protocol used is whatever you pick with `-attack`.
+
 ### Templating
 
 You can use flexible placeholders in your URL, Headers, or Body:

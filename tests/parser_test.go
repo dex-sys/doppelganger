@@ -143,3 +143,34 @@ func TestLoadRequest(t *testing.T) {
 		}
 	})
 }
+
+// TestParseRawRequest_HTTP2 verifies that an HTTP/2 raw request line (as Burp
+// exports) is accepted by downgrading the version for parsing.
+func TestParseRawRequest_HTTP2(t *testing.T) {
+	reqStr := "POST /api/buy HTTP/2\r\nHost: shop.example.com\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"id\": 123}"
+	cfg := &config.Config{}
+	if err := requester.ParseRawRequest(strings.NewReader(reqStr), cfg); err != nil {
+		t.Fatalf("Failed to parse HTTP/2 request: %v", err)
+	}
+	if cfg.Method != "POST" {
+		t.Errorf("Expected POST, got %s", cfg.Method)
+	}
+	if cfg.Payload != "{\"id\": 123}" {
+		t.Errorf("Expected JSON body, got %q", cfg.Payload)
+	}
+	if !strings.Contains(cfg.URL, "shop.example.com/api/buy") {
+		t.Errorf("Expected host/path in URL, got %q", cfg.URL)
+	}
+}
+
+// TestParseRawRequest_HTTP3 verifies the same for an HTTP/3 request line.
+func TestParseRawRequest_HTTP3(t *testing.T) {
+	reqStr := "GET /vote HTTP/3\r\nHost: example.com\r\n\r\n"
+	cfg := &config.Config{}
+	if err := requester.ParseRawRequest(strings.NewReader(reqStr), cfg); err != nil {
+		t.Fatalf("Failed to parse HTTP/3 request: %v", err)
+	}
+	if cfg.Method != "GET" {
+		t.Errorf("Expected GET, got %s", cfg.Method)
+	}
+}
