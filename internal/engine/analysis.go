@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
@@ -87,6 +88,11 @@ func Analyze(results []Result, cfg *config.Config) {
 		SmartDiff(results)
 	}
 
+	// Time-based analysis (weak, supplementary signal)
+	if cfg.TimeAnalysis {
+		TimeBasedAnalysis(results)
+	}
+
 	// Check for Collisions if Grep was used
 	if cfg.Grep != "" {
 		CheckCollisions(results)
@@ -164,4 +170,74 @@ func sortSignatures(order []signature, clusters map[signature][]int) {
 	sort.SliceStable(order, func(i, j int) bool {
 		return len(clusters[order[i]]) > len(clusters[order[j]])
 	})
+}
+
+// percentile returns the p-th percentile (0-100) of a slice sorted ascending,
+// using nearest-rank over indices 0..n-1.
+func percentile(sorted []time.Duration, p int) time.Duration {
+	if len(sorted) == 0 {
+		return 0
+	}
+	idx := (p * (len(sorted) - 1)) / 100
+	return sorted[idx]
+}
+
+// TimeBasedAnalysis reports latency statistics and flags slow outliers.
+//
+// This is a WEAK, supplementary heuristic. An elevated response time *can*
+// indicate a request that held a database lock, but network jitter, TLS and OS
+// scheduling usually dominate the signal, so outliers here are hints to
+// investigate, never proof of a successful race. Prefer Smart Diffing, status
+// and size signals as primary indicators.
+func TimeBasedAnalysis(results []Result) {
+	fmt.Println("\n--- Time-Based Analysis (heuristic) ---")
+
+	var samples []Result
+	for _, r := range results {
+		if r.Duration > 0 {
+			samples = append(samples, r)
+		}
+	}
+
+	if len(samples) < 2 {
+		fmt.Println("  Not enough timing samples to analyze.")
+		return
+	}
+
+	durations := make([]time.Duration, len(samples))
+	var sum time.Duration
+	for i, s := range samples {
+		durations[i] = s.Duration
+		sum += s.Duration
+	}
+	mean := sum / time.Duration(len(durations))
+
+	sorted := append([]time.Duration(nil), durations...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
+
+	var variance float64
+	for _, d := range durations {
+		diff := float64(d - mean)
+		variance += diff * diff
+	}
+	variance /= float64(len(durations))
+	stddev := time.Duration(math.Sqrt(variance))
+
+	fmt.Printf("  Samples: %d\n", len(durations))
+	fmt.Printf("  min=%v  p50=%v  mean=%v  p95=%v  max=%v  stddev=%v\n",
+		sorted[0], percentile(sorted, 50), mean, percentile(sorted, 95), sorted[len(sorted)-1], stddev)
+
+	// Flag responses noticeably slower than the mean.
+	threshold := mean + 2*stddev
+	fmt.Println("  Outliers (> mean + 2σ) — WEAK signal, not proof:")
+	found := false
+	for _, s := range samples {
+		if s.Duration > threshold {
+			found = true
+			fmt.Printf("    Worker %d: %v (mean %v, +%v over threshold)\n", s.ID, s.Duration, mean, s.Duration-threshold)
+		}
+	}
+	if !found {
+		fmt.Println("    (none)")
+	}
 }

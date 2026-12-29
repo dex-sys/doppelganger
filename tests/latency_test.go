@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,5 +42,42 @@ func TestLastByteLatencyMeasuresResponse(t *testing.T) {
 	// Duration must include the server delay; allow margin for scheduling.
 	if results[0].Duration < delay-30*time.Millisecond {
 		t.Errorf("Duration %v does not reflect the server delay of %v (timing likely only the write)", results[0].Duration, delay)
+	}
+}
+
+// TestTimeBasedAnalysis_Outlier verifies a clearly slow response is flagged.
+func TestTimeBasedAnalysis_Outlier(t *testing.T) {
+	var results []engine.Result
+	for i := 0; i < 9; i++ {
+		results = append(results, engine.Result{ID: i, Duration: 10 * time.Millisecond})
+	}
+	results = append(results, engine.Result{ID: 9, Duration: 500 * time.Millisecond})
+
+	out := captureStdout(t, func() { engine.TimeBasedAnalysis(results) })
+
+	if !strings.Contains(out, "Worker 9:") {
+		t.Errorf("Expected worker 9 flagged as a slow outlier.\n%s", out)
+	}
+}
+
+// TestTimeBasedAnalysis_NoOutlier verifies uniform latencies yield no outliers.
+func TestTimeBasedAnalysis_NoOutlier(t *testing.T) {
+	var results []engine.Result
+	for i := 0; i < 8; i++ {
+		results = append(results, engine.Result{ID: i, Duration: 10 * time.Millisecond})
+	}
+	out := captureStdout(t, func() { engine.TimeBasedAnalysis(results) })
+
+	if !strings.Contains(out, "(none)") {
+		t.Errorf("Expected no outliers for uniform latencies.\n%s", out)
+	}
+}
+
+// TestTimeBasedAnalysis_FewSamples verifies graceful handling of too few samples.
+func TestTimeBasedAnalysis_FewSamples(t *testing.T) {
+	results := []engine.Result{{ID: 0, Duration: 10 * time.Millisecond}}
+	out := captureStdout(t, func() { engine.TimeBasedAnalysis(results) })
+	if !strings.Contains(out, "Not enough") {
+		t.Errorf("Expected 'Not enough' message.\n%s", out)
 	}
 }

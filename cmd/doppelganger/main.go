@@ -48,6 +48,7 @@ func main() {
 	matchSizePtr := flag.Int("match-size", -1, "Show only responses with this size in bytes.")
 	matchStatusPtr := flag.Int("match-status", -1, "Show only responses with this status code.")
 	autoPtr := flag.Bool("auto", true, "Automatic success detection: cluster responses and flag outliers (smart diffing).")
+	timingPtr := flag.Bool("timing", true, "Time-based analysis: report latency stats and flag slow outliers (weak heuristic).")
 
 	// Customize help message
 	flag.Usage = func() {
@@ -68,24 +69,25 @@ func main() {
 
 	// Create Config struct
 	cfg := &config.Config{
-		URL:         *urlPtr,
-		Method:      *methodPtr,
-		ReqFile:     *reqFilePtr,
-		Threads:     *threadsPtr,
-		AttackType:  *attackTypePtr,
-		Payload:     *payloadPtr,
-		Headers:     *headersPtr,
-		Proxy:       *proxyPtr,
-		Timeout:     *timeoutPtr,
-		Insecure:    *insecurePtr,
-		Verbose:     *verbosePtr,
-		MatchSize:   *matchSizePtr,
-		MatchStatus: *matchStatusPtr,
-		Repeat:      *repeatPtr,
-		Delay:       *delayPtr,
-		WarmUp:      *warmUpPtr,
-		Grep:        *grepPtr,
-		AutoDetect:  *autoPtr,
+		URL:          *urlPtr,
+		Method:       *methodPtr,
+		ReqFile:      *reqFilePtr,
+		Threads:      *threadsPtr,
+		AttackType:   *attackTypePtr,
+		Payload:      *payloadPtr,
+		Headers:      *headersPtr,
+		Proxy:        *proxyPtr,
+		Timeout:      *timeoutPtr,
+		Insecure:     *insecurePtr,
+		Verbose:      *verbosePtr,
+		MatchSize:    *matchSizePtr,
+		MatchStatus:  *matchStatusPtr,
+		Repeat:       *repeatPtr,
+		Delay:        *delayPtr,
+		WarmUp:       *warmUpPtr,
+		Grep:         *grepPtr,
+		AutoDetect:   *autoPtr,
+		TimeAnalysis: *timingPtr,
 	}
 
 	// Parse request file first (if provided) so that validation runs against
