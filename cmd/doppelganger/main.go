@@ -30,7 +30,7 @@ func main() {
 
 	// --- Attack Configuration ---
 	threadsPtr := flag.Int("threads", 20, "Concurrency level (number of threads).")
-	attackTypePtr := flag.String("attack", "flood", "Attack mode: 'flood', 'lastbyte' or 'h2'.")
+	attackTypePtr := flag.String("attack", "flood", "Attack mode: 'flood', 'lastbyte', 'h2' or 'pipeline'.")
 	repeatPtr := flag.Int("repeat", 1, "Number of times to repeat the attack.")
 	delayPtr := flag.Int("delay", 0, "Delay between repeats in milliseconds.")
 	warmUpPtr := flag.Bool("warmup", false, "Send pre-flight requests to warm up the server.")

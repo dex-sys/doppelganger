@@ -20,8 +20,8 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("timeout must be greater than 0")
 	}
 
-	if c.AttackType != "flood" && c.AttackType != "lastbyte" && c.AttackType != "h2" {
-		return fmt.Errorf("invalid attack type: %s (must be 'flood', 'lastbyte', or 'h2')", c.AttackType)
+	if c.AttackType != "flood" && c.AttackType != "lastbyte" && c.AttackType != "h2" && c.AttackType != "pipeline" {
+		return fmt.Errorf("invalid attack type: %s (must be 'flood', 'lastbyte', 'h2', or 'pipeline')", c.AttackType)
 	}
 
 	if c.Repeat < 1 {

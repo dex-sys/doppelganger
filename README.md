@@ -8,6 +8,7 @@
   - **Flood**: Standard concurrent request flooding.
   - **Last-Byte Sync**: Synchronizes the sending of the last byte of the request body to maximize overlap.
   - **HTTP/2 Single Packet**: Multiplexes multiple requests into a single TCP packet using HTTP/2 frames for perfect server-side processing parallelism.
+  - **HTTP/1.1 Pipelining**: For servers without HTTP/2 but with keep-alive, writes many requests back-to-back on a single socket in one operation and reads the responses in order (`-attack pipeline`).
 - **Request Parsing**: Import raw requests directly from Burp Suite.
 - **Payload Templating**: Dynamic payloads with UUIDs, timestamps, and random values to bypass caches or uniqueness checks.
 - **Detailed Analysis**: Automatic analysis of response codes and sizes to identify potential race conditions.

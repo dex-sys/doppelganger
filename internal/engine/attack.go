@@ -32,6 +32,8 @@ func Start(cfg *config.Config) {
 			results = RunLastByte(cfg)
 		} else if cfg.AttackType == "h2" {
 			results = RunH2(cfg)
+		} else if cfg.AttackType == "pipeline" {
+			results = RunPipeline(cfg)
 		} else {
 			results = RunFlood(cfg)
 		}
