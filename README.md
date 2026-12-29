@@ -63,9 +63,13 @@ Save a request from Burp Suite to a file (e.g., `req.txt`) and run:
 
 You can use flexible placeholders in your URL, Headers, or Body:
 
-- `{{uuid}}`: Random UUID v4
-- `{{random_int:1000:9999}}`: Random integer between range
-- `{{timestamp}}`: Current Unix timestamp
+- `{{uuid}}`: Random pseudo-UUID v4
+- `{{int}}`: Random integer in `[0, 100000)`
+- `{{random}}`: Random 8-character alphanumeric string
+- `{{random_int:MIN:MAX}}`: Random integer in the inclusive range `[MIN, MAX]` (e.g. `{{random_int:1000:9999}}`)
+- `{{ts}}` / `{{timestamp}}`: Current Unix timestamp (seconds)
+
+Each occurrence is replaced independently, so repeated placeholders produce distinct values. Unknown or malformed placeholders are left untouched.
 
 Example:
 ```bash
