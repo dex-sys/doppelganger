@@ -57,3 +57,30 @@ func TestAttack(t *testing.T) {
 	// Note: maxConcurrentReqs might not be exactly 10 due to scheduling, but should be > 1
 	t.Logf("Max concurrent requests detected: %d", atomic.LoadInt32(&maxConcurrentReqs))
 }
+
+func TestAttack_LastByte_FailDial(t *testing.T) {
+	cfg := &config.Config{
+		Method:     "GET",
+		URL:        "http://127.0.0.1:54321", // Closed port
+		Threads:    1,
+		AttackType: "lastbyte",
+		Repeat:     1,
+		Verbose:    false,
+		Timeout:    1,
+	}
+	engine.Start(cfg)
+	// Just ensure it doesn't panic and code path runs.
+}
+
+func TestAttack_H2_FailDial(t *testing.T) {
+	cfg := &config.Config{
+		Method:     "GET",
+		URL:        "http://127.0.0.1:54321", // Closed port
+		Threads:    1,
+		AttackType: "h2",
+		Repeat:     1,
+		Verbose:    false,
+		Timeout:    1,
+	}
+	engine.Start(cfg)
+}
