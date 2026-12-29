@@ -43,11 +43,15 @@ func Analyze(results []Result, cfg *config.Config) {
 	// Filter results if user provided a match criteria
 	fmt.Println("\n--- Potential Successes ---")
 	matchesFound := false
+	statusSet := cfg.MatchStatus != -1
+	sizeSet := cfg.MatchSize != -1
 	for _, r := range results {
-		if cfg.MatchStatus != -1 && r.StatusCode == cfg.MatchStatus {
-			matchesFound = true
-			fmt.Printf("  [MATCH] Worker %d: Status %d, Size %d, Duration %v\n", r.ID, r.StatusCode, r.Size, r.Duration)
-		} else if cfg.MatchSize != -1 && r.Size == cfg.MatchSize {
+		// Each active filter must match (logical AND). A disabled filter
+		// (-1) does not constrain the result. This lets both filters be
+		// combined to isolate a single response instead of one hiding the other.
+		statusOK := !statusSet || r.StatusCode == cfg.MatchStatus
+		sizeOK := !sizeSet || r.Size == cfg.MatchSize
+		if (statusSet || sizeSet) && statusOK && sizeOK {
 			matchesFound = true
 			fmt.Printf("  [MATCH] Worker %d: Status %d, Size %d, Duration %v\n", r.ID, r.StatusCode, r.Size, r.Duration)
 		}

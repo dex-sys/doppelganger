@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-func init() {
-	rand.Seed(time.Now().UnixNano())
-}
+// Note: since Go 1.20 the top-level math/rand source is auto-seeded, so no
+// explicit rand.Seed is needed. Values here are not cryptographically secure;
+// they are only for request uniqueness/fuzzing.
 
 // randomString generates a random alphanumeric string of length n.
 func randomString(n int) string {
