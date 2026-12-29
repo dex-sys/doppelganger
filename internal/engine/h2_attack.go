@@ -159,6 +159,9 @@ func RunH2(cfg *config.Config) []Result {
 
 	completed := 0
 
+	// Accumulate each stream's response body to fingerprint it for smart diffing.
+	bodies := make(map[int][]byte)
+
 	conn.SetReadDeadline(time.Now().Add(time.Duration(cfg.Timeout) * time.Second))
 
 	// HPACK Decoder
@@ -207,6 +210,7 @@ func RunH2(cfg *config.Config) []Result {
 				}
 
 				results[idx].Size += len(f.Data())
+				bodies[idx] = append(bodies[idx], f.Data()...)
 				if f.StreamEnded() {
 					completed++
 				}
@@ -223,6 +227,11 @@ func RunH2(cfg *config.Config) []Result {
 				completed++
 			}
 		}
+	}
+
+	// Fingerprint each stream's accumulated body for smart diffing.
+	for idx, body := range bodies {
+		results[idx].BodyHash = HashBody(body)
 	}
 
 	utils.Debug(cfg.Verbose, "Attack finished.")
