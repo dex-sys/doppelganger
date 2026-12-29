@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"bufio"
 	"crypto/tls"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -75,8 +77,8 @@ func RunFlood(cfg *config.Config) []Result {
 			gate.Ready()
 
 			// duration is the full round trip (request sent -> body read),
-			// measured inside SendRequest. See RunLastByte/RunH2 for the raw-socket
-			// equivalents; all three measure "fire -> response".
+			// measured inside SendRequest, matching the raw-socket lastbyte/pipeline
+			// modes. (RunH2 measures fire -> first response HEADERS frame.)
 			resp, body, duration, err := requester.SendRequest(client, &localCfg)
 			if err != nil {
 				utils.Debug(cfg.Verbose, "Worker %d failed: %v", id, err)
@@ -133,14 +135,7 @@ func RunLastByte(cfg *config.Config) []Result {
 		return nil
 	}
 
-	host := u.Host
-	if !strings.Contains(host, ":") {
-		if u.Scheme == "https" {
-			host += ":443"
-		} else {
-			host += ":80"
-		}
-	}
+	host := hostPort(u)
 
 	for i := 0; i < cfg.Threads; i++ {
 		go func(id int) {
@@ -160,27 +155,13 @@ func RunLastByte(cfg *config.Config) []Result {
 				path += "?" + curU.RawQuery
 			}
 
-			// Build the raw request
-			var reqBuilder strings.Builder
-			fmt.Fprintf(&reqBuilder, "%s %s HTTP/1.1\r\n", cfg.Method, path)
-			if !strings.Contains(cfg.Headers, "Host:") {
-				fmt.Fprintf(&reqBuilder, "Host: %s\r\n", u.Host) // Use original host for safety
-			}
-			fmt.Fprintf(&reqBuilder, "Connection: close\r\n")
-
+			// Build the raw request (headers templated per request). The shared
+			// builder normalizes the header block and the Host handling.
+			headers := ""
 			if cfg.Headers != "" {
-				fmt.Fprintf(&reqBuilder, "%s\r\n", requester.ApplyTemplate(cfg.Headers)) // Apply to headers too
+				headers = requester.ApplyTemplate(cfg.Headers)
 			}
-
-			if currentPayload != "" {
-				fmt.Fprintf(&reqBuilder, "Content-Length: %d\r\n", len(currentPayload))
-			}
-
-			fmt.Fprintf(&reqBuilder, "\r\n") // End of headers
-
-			headerBytes := []byte(reqBuilder.String())
-			payloadBytes := []byte(currentPayload)
-			fullRequest := append(headerBytes, payloadBytes...)
+			fullRequest := buildRawRequest(cfg.Method, path, u.Host, headers, currentPayload, true)
 
 			if len(fullRequest) == 0 {
 				results[id] = Result{ID: id, StatusCode: 0}
@@ -235,37 +216,32 @@ func RunLastByte(cfg *config.Config) []Result {
 				return
 			}
 
-			// Read response (basic)
-			buf := make([]byte, 4096)
+			// Read the FULL response and fingerprint only the body, consistent
+			// with the flood/h2/pipeline modes, so smart-diffing clusters line up
+			// (hashing the raw socket read would mix in volatile headers).
 			conn.SetReadDeadline(time.Now().Add(time.Duration(cfg.Timeout) * time.Second))
-			n, _ := conn.Read(buf)
+			resp, rerr := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: cfg.Method})
+			if rerr != nil {
+				utils.Debug(cfg.Verbose, "Worker %d response read failed: %v", id, rerr)
+				results[id] = Result{ID: id, StatusCode: 0, Duration: time.Since(start)}
+				return
+			}
+			body, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
 			duration := time.Since(start)
 
-			statusCode := 0
-			size := 0
-
-			if n > 0 {
-				size = n
-				respStr := string(buf[:n])
-				statusLine := strings.SplitN(respStr, "\r\n", 2)[0]
-				parts := strings.Split(statusLine, " ")
-				if len(parts) >= 2 {
-					fmt.Sscanf(parts[1], "%d", &statusCode)
-				}
-			}
-
 			var extracted string
-			if cfg.Grep != "" && n > 0 {
-				extracted = ExtractValue(buf[:n], cfg.Grep)
+			if cfg.Grep != "" {
+				extracted = ExtractValue(body, cfg.Grep)
 			}
 
 			results[id] = Result{
 				ID:         id,
-				StatusCode: statusCode,
-				Size:       size,
+				StatusCode: resp.StatusCode,
+				Size:       len(body),
 				Duration:   duration,
 				Extracted:  extracted,
-				BodyHash:   HashBody(buf[:n]),
+				BodyHash:   HashBody(body),
 			}
 
 		}(i)

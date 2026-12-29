@@ -55,15 +55,17 @@ func SendRequest(client *http.Client, cfg *config.Config) (*http.Response, []byt
 		req.Host = host
 	}
 
+	// Measure the full round trip: request sent until the body is read, so the
+	// duration is comparable to the raw-socket modes (lastbyte/pipeline).
 	start := time.Now()
 	resp, err := client.Do(req)
-	duration := time.Since(start)
 	if err != nil {
-		return nil, nil, duration, err
+		return nil, nil, time.Since(start), err
 	}
 	defer resp.Body.Close()
 
 	bodyBytes, err := io.ReadAll(resp.Body)
+	duration := time.Since(start)
 	if err != nil {
 		return resp, nil, duration, err
 	}
