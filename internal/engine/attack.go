@@ -94,6 +94,7 @@ func RunFlood(cfg *config.Config) []Result {
 				Size:       size,
 				Duration:   duration,
 				Extracted:  extracted,
+				BodyHash:   HashBody(body),
 			}
 
 			// Live output for verbose
@@ -257,6 +258,7 @@ func RunLastByte(cfg *config.Config) []Result {
 				Size:       size,
 				Duration:   duration,
 				Extracted:  extracted,
+				BodyHash:   HashBody(buf[:n]),
 			}
 
 		}(i)

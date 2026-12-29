@@ -102,3 +102,72 @@ func TestAnalyze_SingleFilter(t *testing.T) {
 		t.Errorf("Worker 3 (status 429) should not match a status-200 filter.\nOutput:\n%s", out)
 	}
 }
+
+// TestSmartDiff_Winner verifies that a single outlier response among a clear
+// majority baseline is flagged as a likely winner.
+func TestSmartDiff_Winner(t *testing.T) {
+	results := make([]engine.Result, 0, 10)
+	for i := 0; i < 9; i++ {
+		results = append(results, engine.Result{ID: i, StatusCode: 429, Size: 100, BodyHash: "base"})
+	}
+	results = append(results, engine.Result{ID: 9, StatusCode: 200, Size: 250, BodyHash: "win"})
+
+	out := captureStdout(t, func() { engine.SmartDiff(results) })
+
+	if !strings.Contains(out, "[BASELINE]") {
+		t.Errorf("Expected a baseline to be reported.\n%s", out)
+	}
+	if !strings.Contains(out, "[LIKELY WINNER]") || !strings.Contains(out, "Workers: [9]") {
+		t.Errorf("Expected worker 9 flagged as likely winner.\n%s", out)
+	}
+}
+
+// TestSmartDiff_AllIdentical verifies no winner is reported when every response
+// shares the same signature.
+func TestSmartDiff_AllIdentical(t *testing.T) {
+	results := []engine.Result{
+		{ID: 0, StatusCode: 200, Size: 100, BodyHash: "x"},
+		{ID: 1, StatusCode: 200, Size: 100, BodyHash: "x"},
+		{ID: 2, StatusCode: 200, Size: 100, BodyHash: "x"},
+	}
+	out := captureStdout(t, func() { engine.SmartDiff(results) })
+
+	if strings.Contains(out, "[LIKELY WINNER]") {
+		t.Errorf("Should not flag a winner when all responses are identical.\n%s", out)
+	}
+	if !strings.Contains(out, "identical") {
+		t.Errorf("Expected an 'identical' message.\n%s", out)
+	}
+}
+
+// TestSmartDiff_NoClearBaseline verifies heterogeneous responses (no majority)
+// are reported without declaring a winner.
+func TestSmartDiff_NoClearBaseline(t *testing.T) {
+	results := []engine.Result{
+		{ID: 0, StatusCode: 200, Size: 100, BodyHash: "a"},
+		{ID: 1, StatusCode: 201, Size: 200, BodyHash: "b"},
+		{ID: 2, StatusCode: 202, Size: 300, BodyHash: "c"},
+		{ID: 3, StatusCode: 203, Size: 400, BodyHash: "d"},
+	}
+	out := captureStdout(t, func() { engine.SmartDiff(results) })
+
+	if strings.Contains(out, "[LIKELY WINNER]") {
+		t.Errorf("Should not declare a winner without a clear baseline.\n%s", out)
+	}
+	if !strings.Contains(out, "heterogeneous") {
+		t.Errorf("Expected a 'heterogeneous' message.\n%s", out)
+	}
+}
+
+// TestHashBody verifies hashing is stable and distinguishes different bodies.
+func TestHashBody(t *testing.T) {
+	if engine.HashBody([]byte("abc")) != engine.HashBody([]byte("abc")) {
+		t.Error("Same body must hash to the same value")
+	}
+	if engine.HashBody([]byte("abc")) == engine.HashBody([]byte("abd")) {
+		t.Error("Different bodies must hash differently")
+	}
+	if engine.HashBody(nil) != "empty" {
+		t.Error("Empty body must map to the 'empty' marker")
+	}
+}

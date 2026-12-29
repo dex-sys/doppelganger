@@ -11,6 +11,7 @@
 - **Request Parsing**: Import raw requests directly from Burp Suite.
 - **Payload Templating**: Dynamic payloads with UUIDs, timestamps, and random values to bypass caches or uniqueness checks.
 - **Detailed Analysis**: Automatic analysis of response codes and sizes to identify potential race conditions.
+- **Automatic Success Detection (Smart Diffing)**: Clusters responses by status, size and body fingerprint and flags the minority outliers as likely race winners — no manual filters needed. Enabled by default; disable with `-auto=false`.
 - **Warm-up Mode**: Pre-flight requests to prime the server's connection pool.
 
 ## Installation

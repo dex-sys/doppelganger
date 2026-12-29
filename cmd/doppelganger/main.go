@@ -47,6 +47,7 @@ func main() {
 	verbosePtr := flag.Bool("v", false, "Verbose mode: shows details of all requests.")
 	matchSizePtr := flag.Int("match-size", -1, "Show only responses with this size in bytes.")
 	matchStatusPtr := flag.Int("match-status", -1, "Show only responses with this status code.")
+	autoPtr := flag.Bool("auto", true, "Automatic success detection: cluster responses and flag outliers (smart diffing).")
 
 	// Customize help message
 	flag.Usage = func() {
@@ -84,6 +85,7 @@ func main() {
 		Delay:       *delayPtr,
 		WarmUp:      *warmUpPtr,
 		Grep:        *grepPtr,
+		AutoDetect:  *autoPtr,
 	}
 
 	// Parse request file first (if provided) so that validation runs against

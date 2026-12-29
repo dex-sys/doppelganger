@@ -19,6 +19,7 @@ type Config struct {
 	Delay       int
 	WarmUp      bool
 	Grep        string
+	AutoDetect  bool
 }
 
 // Request holds the request configuration.
