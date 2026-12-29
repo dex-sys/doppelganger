@@ -3,6 +3,8 @@ package requester
 import (
 	"fmt"
 	"math/rand"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -30,34 +32,54 @@ func pseudoUUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
+// templateRe matches a single {{...}} placeholder (no nested braces).
+var templateRe = regexp.MustCompile(`\{\{[^{}]+\}\}`)
+
+// randomInt returns a token's value for {{random_int:MIN:MAX}} (inclusive).
+// On a malformed spec it returns the original token unchanged.
+func randomInt(token, inner string) string {
+	parts := strings.Split(inner, ":") // ["random_int", MIN, MAX]
+	if len(parts) != 3 {
+		return token
+	}
+	min, err1 := strconv.Atoi(strings.TrimSpace(parts[1]))
+	max, err2 := strconv.Atoi(strings.TrimSpace(parts[2]))
+	if err1 != nil || err2 != nil || min > max {
+		return token
+	}
+	return strconv.Itoa(min + rand.Intn(max-min+1))
+}
+
 // ApplyTemplate replaces placeholders in the content with dynamic values.
-// Supported: {{uuid}}, {{int}}, {{random}}, {{ts}}
+// Each occurrence is replaced independently, so repeated placeholders yield
+// distinct values. Unknown or malformed placeholders are left untouched.
+//
+// Supported:
+//   - {{uuid}}             pseudo UUID v4
+//   - {{int}}              random int in [0, 100000)
+//   - {{random}}           random 8-char alphanumeric string
+//   - {{ts}}, {{timestamp}}  current Unix timestamp (seconds)
+//   - {{random_int:MIN:MAX}} random int in [MIN, MAX] (inclusive)
 func ApplyTemplate(content string) string {
 	if content == "" {
 		return ""
 	}
 
-	keys := []string{"{{uuid}}", "{{int}}", "{{random}}", "{{ts}}"}
-
-	result := content
-
-	for _, key := range keys {
-		for strings.Contains(result, key) {
-			var replacement string
-			switch key {
-			case "{{uuid}}":
-				replacement = pseudoUUID()
-			case "{{int}}":
-				replacement = fmt.Sprintf("%d", rand.Intn(100000))
-			case "{{random}}":
-				replacement = randomString(8)
-			case "{{ts}}":
-				replacement = fmt.Sprintf("%d", time.Now().Unix())
-			}
-			// Replace only the first occurrence to ensure uniqueness for next loop
-			result = strings.Replace(result, key, replacement, 1)
+	return templateRe.ReplaceAllStringFunc(content, func(token string) string {
+		inner := token[2 : len(token)-2] // strip surrounding {{ }}
+		switch {
+		case inner == "uuid":
+			return pseudoUUID()
+		case inner == "int":
+			return strconv.Itoa(rand.Intn(100000))
+		case inner == "random":
+			return randomString(8)
+		case inner == "ts", inner == "timestamp":
+			return strconv.FormatInt(time.Now().Unix(), 10)
+		case strings.HasPrefix(inner, "random_int:"):
+			return randomInt(token, inner)
+		default:
+			return token // unknown placeholder: leave as-is
 		}
-	}
-
-	return result
+	})
 }
