@@ -8,11 +8,37 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 )
+
+// normalizeRequestLine rewrites an HTTP/2 or HTTP/3 request line to HTTP/1.1.
+// Tools like Burp export HTTP/2 requests as "GET /x HTTP/2", which Go's
+// net/http parser rejects ("malformed HTTP version"). The protocol version in
+// the file is irrelevant here because the request is rebuilt before sending
+// (and the attack mode is chosen separately with -attack), so we downgrade the
+// line purely to let the parser read it.
+func normalizeRequestLine(line string) string {
+	trimmed := strings.TrimRight(line, "\r\n")
+	ending := line[len(trimmed):]
+	for _, v := range []string{"HTTP/2.0", "HTTP/2", "HTTP/3.0", "HTTP/3"} {
+		if strings.HasSuffix(trimmed, " "+v) {
+			return strings.TrimSuffix(trimmed, " "+v) + " HTTP/1.1" + ending
+		}
+	}
+	return line
+}
 
 // ParseRawRequest parses a raw HTTP request from a reader and populates the config.
 func ParseRawRequest(r io.Reader, cfg *config.Config) error {
-	reader := bufio.NewReader(r)
+	src := bufio.NewReader(r)
+
+	// Normalize the request line so HTTP/2/3 raw requests (e.g. from Burp) parse.
+	firstLine, err := src.ReadString('\n')
+	if err != nil && err != io.EOF {
+		return err
+	}
+	reader := bufio.NewReader(io.MultiReader(strings.NewReader(normalizeRequestLine(firstLine)), src))
+
 	req, err := http.ReadRequest(reader)
 	if err != nil {
 		return err
