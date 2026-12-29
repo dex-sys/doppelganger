@@ -122,15 +122,21 @@ func RunH2(cfg *config.Config) []Result {
 
 		endStream := len(currentPayload) == 0
 
-		batchFramer.WriteHeaders(http2.HeadersFrameParam{
+		if err := batchFramer.WriteHeaders(http2.HeadersFrameParam{
 			StreamID:      streamID,
 			BlockFragment: hpackBuf.Bytes(),
 			EndStream:     endStream,
 			EndHeaders:    true,
-		})
+		}); err != nil {
+			fmt.Printf("Error building HEADERS frame for stream %d: %v\n", streamID, err)
+			return nil
+		}
 
 		if len(currentPayload) > 0 {
-			batchFramer.WriteData(streamID, true, []byte(currentPayload))
+			if err := batchFramer.WriteData(streamID, true, []byte(currentPayload)); err != nil {
+				fmt.Printf("Error building DATA frame for stream %d: %v\n", streamID, err)
+				return nil
+			}
 		}
 	}
 
