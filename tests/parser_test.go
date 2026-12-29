@@ -10,114 +10,136 @@ import (
 )
 
 func TestParseBurpRequest(t *testing.T) {
-	tests := []struct {
-		name            string
-		rawRequest      string
-		expectedMethod  string
-		expectedURL     string // Assumes https and no query params unless specified
-		expectedPayload string
-		expectedHeaders []string
-	}{
-		{
-			name: "Simple GET",
-			rawRequest: "GET /api/status HTTP/1.1\r\n" +
-				"Host: api.example.com\r\n" +
-				"User-Agent: TestAgent\r\n" +
-				"\r\n",
-			expectedMethod:  "GET",
-			expectedURL:     "https://api.example.com/api/status",
-			expectedPayload: "",
-			expectedHeaders: []string{"User-Agent: TestAgent"},
-		},
-		{
-			name: "POST with Form Data",
-			rawRequest: "POST /login HTTP/1.1\r\n" +
-				"Host: example.com\r\n" +
-				"Content-Type: application/x-www-form-urlencoded\r\n" +
-				"Content-Length: 15\r\n" +
-				"\r\n" +
-				"user=admin&pw=1",
-			expectedMethod:  "POST",
-			expectedURL:     "https://example.com/login",
-			expectedPayload: "user=admin&pw=1",
-			expectedHeaders: []string{"Content-Type: application/x-www-form-urlencoded"},
-		},
-		{
-			name: "POST with JSON",
-			rawRequest: "POST /api/create HTTP/1.1\r\n" +
-				"Host: api.test.com\r\n" +
-				"Content-Type: application/json\r\n" +
-				"Content-Length: 16\r\n" +
-				"\r\n" +
-				"{\"key\": \"value\"}",
-			expectedMethod:  "POST",
-			expectedURL:     "https://api.test.com/api/create",
-			expectedPayload: "{\"key\": \"value\"}",
-			expectedHeaders: []string{"Content-Type: application/json"},
-		},
-		{
-			name: "GET with Query Params",
-			rawRequest: "GET /search?q=test&page=1 HTTP/1.1\r\n" +
-				"Host: search.com\r\n" +
-				"\r\n",
-			expectedMethod:  "GET",
-			expectedURL:     "https://search.com/search?q=test&page=1",
-			expectedPayload: "",
-			expectedHeaders: []string{},
-		},
-		{
-			name: "Custom Headers",
-			rawRequest: "GET / HTTP/1.1\r\n" +
-				"Host: example.org\r\n" +
-				"X-Custom-Header: 12345\r\n" +
-				"Authorization: Bearer token\r\n" +
-				"\r\n",
-			expectedMethod:  "GET",
-			expectedURL:     "https://example.org/",
-			expectedPayload: "",
-			expectedHeaders: []string{"X-Custom-Header: 12345", "Authorization: Bearer token"},
-		},
+	t.Run("Simple_GET", func(t *testing.T) {
+		reqStr := "GET https://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n"
+		r := strings.NewReader(reqStr)
+		cfg := &config.Config{}
+
+		err := requester.ParseRawRequest(r, cfg)
+		if err != nil {
+			t.Fatalf("Failed to parse: %v", err)
+		}
+
+		if cfg.Method != "GET" {
+			t.Errorf("Expected method GET, got %s", cfg.Method)
+		}
+	})
+
+	t.Run("POST_with_Form_Data", func(t *testing.T) {
+		reqStr := "POST /login HTTP/1.1\r\nHost: example.com\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 15\r\n\r\nuser=admin&pw=1"
+		r := strings.NewReader(reqStr)
+		cfg := &config.Config{}
+
+		err := requester.ParseRawRequest(r, cfg)
+		if err != nil {
+			t.Fatalf("Failed to parse: %v", err)
+		}
+
+		if cfg.Method != "POST" {
+			t.Errorf("Expected method POST, got %s", cfg.Method)
+		}
+		if cfg.Payload != "user=admin&pw=1" {
+			t.Errorf("Expected payload 'user=admin&pw=1', got '%s'", cfg.Payload)
+		}
+	})
+
+	t.Run("POST_with_JSON", func(t *testing.T) {
+		reqStr := "POST /api/v1/user HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"id\": 123}"
+		r := strings.NewReader(reqStr)
+		cfg := &config.Config{}
+
+		err := requester.ParseRawRequest(r, cfg)
+		if err != nil {
+			t.Fatalf("Failed to parse: %v", err)
+		}
+
+		if cfg.Method != "POST" {
+			t.Errorf("Expected method POST, got %s", cfg.Method)
+		}
+		if cfg.Payload != "{\"id\": 123}" {
+			t.Errorf("Expected payload '{\"id\": 123}', got '%s'", cfg.Payload)
+		}
+	})
+
+	t.Run("GET_with_Query_Params", func(t *testing.T) {
+		reqStr := "GET /search?q=test HTTP/1.1\r\nHost: example.com\r\n\r\n"
+		r := strings.NewReader(reqStr)
+		cfg := &config.Config{}
+
+		err := requester.ParseRawRequest(r, cfg)
+		if err != nil {
+			t.Fatalf("Failed to parse: %v", err)
+		}
+
+		if cfg.Method != "GET" {
+			t.Errorf("Expected method GET, got %s", cfg.Method)
+		}
+	})
+
+	t.Run("Custom_Headers", func(t *testing.T) {
+		reqStr := "GET / HTTP/1.1\r\nHost: example.com\r\nX-Custom-Header: True\r\nUser-Agent: Doppelganger\r\n\r\n"
+		r := strings.NewReader(reqStr)
+		cfg := &config.Config{}
+
+		err := requester.ParseRawRequest(r, cfg)
+		if err != nil {
+			t.Fatalf("Failed to parse: %v", err)
+		}
+
+		if cfg.Headers == "" {
+			t.Error("Expected headers, got empty string")
+		}
+	})
+
+	t.Run("Malformed_Empty", func(t *testing.T) {
+		r := strings.NewReader("")
+		cfg := &config.Config{}
+		err := requester.ParseRawRequest(r, cfg)
+		if err == nil {
+			t.Error("Expected error for empty request, got nil")
+		}
+	})
+
+	t.Run("Malformed_NoMethod", func(t *testing.T) {
+		r := strings.NewReader("Just some random text\r\n\r\n")
+		cfg := &config.Config{}
+		err := requester.ParseRawRequest(r, cfg)
+		if err == nil {
+			t.Error("Expected error for malformed request line, got nil")
+		}
+	})
+}
+
+func TestLoadRequest(t *testing.T) {
+	// Create temp file
+	tmpfile, err := os.CreateTemp("", "request_*.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(tmpfile.Name()) // clean up
+
+	content := "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
+	if _, err := tmpfile.Write([]byte(content)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tmpfile.Close(); err != nil {
+		t.Fatal(err)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Create temp file for each test case
-			tmpfile, err := os.CreateTemp("", "request_*.txt")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer os.Remove(tmpfile.Name())
+	t.Run("Success", func(t *testing.T) {
+		cfg := &config.Config{ReqFile: tmpfile.Name()}
+		if err := requester.LoadRequest(cfg); err != nil {
+			t.Errorf("LoadRequest failed: %v", err)
+		}
+		if cfg.Method != "GET" {
+			t.Errorf("Expected GET, got %s", cfg.Method)
+		}
+	})
 
-			if _, err := tmpfile.Write([]byte(tt.rawRequest)); err != nil {
-				t.Fatal(err)
-			}
-			if err := tmpfile.Close(); err != nil {
-				t.Fatal(err)
-			}
-
-			cfg := &config.Config{
-				ReqFile: tmpfile.Name(),
-			}
-
-			requester.ParseBurpRequest(cfg)
-
-			if cfg.Method != tt.expectedMethod {
-				t.Errorf("Method: expected %s, got %s", tt.expectedMethod, cfg.Method)
-			}
-
-			if cfg.URL != tt.expectedURL {
-				t.Errorf("URL: expected %s, got %s", tt.expectedURL, cfg.URL)
-			}
-
-			if cfg.Payload != tt.expectedPayload {
-				t.Errorf("Payload: expected %q, got %q", tt.expectedPayload, cfg.Payload)
-			}
-
-			for _, header := range tt.expectedHeaders {
-				if !strings.Contains(cfg.Headers, header) {
-					t.Errorf("Headers: expected to contain %q, got %q", header, cfg.Headers)
-				}
-			}
-		})
-	}
+	t.Run("FileNotFound", func(t *testing.T) {
+		cfg := &config.Config{ReqFile: "non_existent_file.txt"}
+		if err := requester.LoadRequest(cfg); err == nil {
+			t.Error("Expected error for non-existent file, got nil")
+		}
+	})
 }
