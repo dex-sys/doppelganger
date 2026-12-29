@@ -86,16 +86,20 @@ func main() {
 		Grep:        *grepPtr,
 	}
 
+	// Parse request file first (if provided) so that validation runs against
+	// the fully populated config (URL, method, etc. come from the raw request).
+	if cfg.ReqFile != "" {
+		if err := requester.LoadRequest(cfg); err != nil {
+			fmt.Printf("Error: %v\n", err)
+			os.Exit(1)
+		}
+	}
+
 	// Validate configuration
 	if err := cfg.Validate(); err != nil {
 		fmt.Printf("Error: %v\n", err)
 		flag.Usage()
 		os.Exit(1)
-	}
-
-	// Parse request file if provided
-	if cfg.ReqFile != "" {
-		requester.ParseBurpRequest(cfg)
 	}
 
 	fmt.Printf("Starting attack on: %s (Threads: %d, Proxy: %s)\n", cfg.URL, cfg.Threads, cfg.Proxy)
