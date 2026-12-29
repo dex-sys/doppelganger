@@ -12,6 +12,7 @@
 - **Payload Templating**: Dynamic payloads with UUIDs, timestamps, and random values to bypass caches or uniqueness checks.
 - **Detailed Analysis**: Automatic analysis of response codes and sizes to identify potential race conditions.
 - **Automatic Success Detection (Smart Diffing)**: Clusters responses by status, size and body fingerprint and flags the minority outliers as likely race winners — no manual filters needed. Enabled by default; disable with `-auto=false`.
+- **Time-Based Analysis**: Reports latency statistics (min/p50/mean/p95/max/stddev) and flags responses slower than `mean + 2σ`. A *weak, supplementary* heuristic — an elevated time can hint at a DB lock, but network jitter usually dominates, so treat outliers as leads, not proof. Enabled by default; disable with `-timing=false`.
 - **Warm-up Mode**: Pre-flight requests to prime the server's connection pool.
 
 ## Installation
