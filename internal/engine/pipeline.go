@@ -33,16 +33,11 @@ func RunPipeline(cfg *config.Config) []Result {
 		return nil
 	}
 
-	host := u.Host
-	if !strings.Contains(host, ":") {
-		if u.Scheme == "https" {
-			host += ":443"
-		} else {
-			host += ":80"
-		}
-	}
+	host := hostPort(u)
 
-	// Build the pipelined batch of requests.
+	// Build the pipelined batch of requests. The shared builder normalizes the
+	// header block (CRLF, Host handling, dropping managed headers) so a header
+	// value ending in a newline cannot desync the shared socket.
 	var batch strings.Builder
 	for i := 0; i < cfg.Threads; i++ {
 		currentPayload := requester.ApplyTemplate(cfg.Payload)
@@ -57,27 +52,14 @@ func RunPipeline(cfg *config.Config) []Result {
 			}
 		}
 
-		fmt.Fprintf(&batch, "%s %s HTTP/1.1\r\n", cfg.Method, path)
-		if !strings.Contains(cfg.Headers, "Host:") {
-			fmt.Fprintf(&batch, "Host: %s\r\n", u.Host)
+		headers := ""
+		if cfg.Headers != "" {
+			headers = requester.ApplyTemplate(cfg.Headers)
 		}
 		// Keep the connection alive between pipelined requests; close on the last
 		// one so the server terminates the stream when it is done.
-		if i == cfg.Threads-1 {
-			fmt.Fprintf(&batch, "Connection: close\r\n")
-		} else {
-			fmt.Fprintf(&batch, "Connection: keep-alive\r\n")
-		}
-		if cfg.Headers != "" {
-			fmt.Fprintf(&batch, "%s\r\n", requester.ApplyTemplate(cfg.Headers))
-		}
-		if currentPayload != "" {
-			fmt.Fprintf(&batch, "Content-Length: %d\r\n", len(currentPayload))
-		}
-		fmt.Fprintf(&batch, "\r\n")
-		if currentPayload != "" {
-			batch.WriteString(currentPayload)
-		}
+		closeConn := i == cfg.Threads-1
+		batch.Write(buildRawRequest(cfg.Method, path, u.Host, headers, currentPayload, closeConn))
 	}
 
 	// Establish the connection.
@@ -96,20 +78,27 @@ func RunPipeline(cfg *config.Config) []Result {
 
 	// FIRE: write every request in a single operation.
 	utils.Debug(cfg.Verbose, "Pipelining %d requests in one write (%d bytes)", cfg.Threads, batch.Len())
+	timeout := time.Duration(cfg.Timeout) * time.Second
+	conn.SetWriteDeadline(time.Now().Add(timeout))
 	start := time.Now()
 	if _, err = conn.Write([]byte(batch.String())); err != nil {
 		fmt.Printf("Pipeline write failed: %v\n", err)
 		return nil
 	}
 
-	// Read the responses in order.
-	conn.SetReadDeadline(time.Now().Add(time.Duration(cfg.Timeout) * time.Second))
+	// Read the responses in order. Each response's Duration is the inter-arrival
+	// gap since the previous completion (the first since "fire"), so head-of-line
+	// blocking does not smear a single slow request across all later ones. The
+	// read deadline is reset per response so Timeout applies to each, not to the
+	// whole batch.
 	reader := bufio.NewReader(conn)
+	prev := start
 	for i := 0; i < cfg.Threads; i++ {
+		conn.SetReadDeadline(time.Now().Add(timeout))
 		resp, rerr := http.ReadResponse(reader, &http.Request{Method: cfg.Method})
 		if rerr != nil {
 			utils.Debug(cfg.Verbose, "Response %d read failed: %v", i, rerr)
-			results[i] = Result{ID: i, StatusCode: 0, Duration: time.Since(start)}
+			results[i] = Result{ID: i, StatusCode: 0, Duration: time.Since(prev)}
 			// The connection is unusable; the rest cannot be read either.
 			for j := i + 1; j < cfg.Threads; j++ {
 				results[j] = Result{ID: j, StatusCode: 0}
@@ -117,9 +106,22 @@ func RunPipeline(cfg *config.Config) []Result {
 			break
 		}
 
-		body, _ := io.ReadAll(resp.Body)
+		body, berr := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		duration := time.Since(start)
+		now := time.Now()
+		duration := now.Sub(prev)
+		prev = now
+
+		if berr != nil {
+			// Body truncated by the deadline: mark failed rather than hashing a
+			// partial body as if it were complete.
+			utils.Debug(cfg.Verbose, "Response %d body read failed: %v", i, berr)
+			results[i] = Result{ID: i, StatusCode: 0, Duration: duration}
+			for j := i + 1; j < cfg.Threads; j++ {
+				results[j] = Result{ID: j, StatusCode: 0}
+			}
+			break
+		}
 
 		var extracted string
 		if cfg.Grep != "" {

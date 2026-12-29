@@ -57,14 +57,21 @@ func TestGate(t *testing.T) {
 		}
 	})
 
-	t.Run("Reusability", func(t *testing.T) {
-		// Verify if Gate can be reused or if it needs recreation.
-		// Current implementation uses sync.Cond, which CAN be reused IF reset properly,
-		// but our NewGate creates a new instance.
-		// Actually, standard Sync Cond broadcast doesn't "close" a gate forever,
-		// but the way Ready() waits on a condition...
-		// Let's check implementation of sync.go (I'll need to recall or view it)
-		// Assuming standard pattern: Wait() loops until condition met.
-		// If condition is "isOpen", checking if it resets.
+	t.Run("FreshGateOpensIndependently", func(t *testing.T) {
+		// Each attack round builds a new Gate; verify a freshly created gate with
+		// a single worker opens and releases without blocking.
+		gate := engine.NewGate(1)
+		done := make(chan struct{})
+		go func() {
+			gate.Ready()
+			close(done)
+		}()
+		gate.Open()
+		select {
+		case <-done:
+			// OK
+		case <-time.After(100 * time.Millisecond):
+			t.Fatal("Fresh gate did not release its worker")
+		}
 	})
 }

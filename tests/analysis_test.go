@@ -171,3 +171,27 @@ func TestHashBody(t *testing.T) {
 		t.Error("Empty body must map to the 'empty' marker")
 	}
 }
+
+// TestSmartDiff_ExcludesFailed verifies failed requests (status 0) are not
+// clustered as a baseline or likely winner (regression for review finding #3).
+func TestSmartDiff_ExcludesFailed(t *testing.T) {
+	var results []engine.Result
+	for i := 0; i < 8; i++ {
+		results = append(results, engine.Result{ID: i, StatusCode: 200, Size: 100, BodyHash: "ok"})
+	}
+	// Two timed-out/failed requests.
+	results = append(results, engine.Result{ID: 8, StatusCode: 0, Size: 0, BodyHash: "empty"})
+	results = append(results, engine.Result{ID: 9, StatusCode: 0, Size: 0, BodyHash: "empty"})
+
+	out := captureStdout(t, func() { engine.SmartDiff(results) })
+
+	if strings.Contains(out, "[LIKELY WINNER]") {
+		t.Errorf("Failed requests must not be flagged as winners.\n%s", out)
+	}
+	if !strings.Contains(out, "identical") {
+		t.Errorf("The 8 successful responses should cluster as identical.\n%s", out)
+	}
+	if !strings.Contains(out, "2 failed") {
+		t.Errorf("Expected a note about excluded failures.\n%s", out)
+	}
+}

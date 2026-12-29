@@ -12,37 +12,37 @@ import (
 )
 
 func TestSendRequest(t *testing.T) {
+	var gotMethod string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
 		w.WriteHeader(200)
 		w.Write([]byte("OK"))
 	}))
 	defer ts.Close()
 
 	cfg := &config.Config{
-		Method:  "GET",
+		Method:  "POST",
 		URL:     ts.URL,
 		Timeout: 5,
 	}
 
 	client := requester.MakeClient(cfg)
-	resp, body, _, err := requester.SendRequest(client, cfg)
+	resp, body, duration, err := requester.SendRequest(client, cfg)
 	if err != nil {
 		t.Fatalf("SendRequest failed: %v", err)
 	}
-	// defer resp.Body.Close() // Already closed/read in SendRequest logic?
-	// MakeClient returns client, SendRequest calls Do(), returns resp.
-	// In SendRequest implementation: defer resp.Body.Close() IS CALLED.
-	// But then it returns resp.
-	// Wait, if defer Close() is called in SendRequest, can we read it outside?
-	// io.ReadAll consumes it. So resp.Body is likely closed or exhausted.
-	// Let's check SendRequest again... Yes, defer resp.Body.Close().
-	// So returning resp is mostly for StatusCode/Headers. Body is returned as bytes.
 
+	if gotMethod != "POST" {
+		t.Errorf("Expected server to receive POST, got %s", gotMethod)
+	}
 	if resp.StatusCode != 200 {
 		t.Errorf("Expected status 200, got %d", resp.StatusCode)
 	}
 	if string(body) != "OK" {
 		t.Errorf("Expected body OK, got %s", body)
+	}
+	if duration <= 0 {
+		t.Errorf("Expected a positive duration, got %v", duration)
 	}
 }
 
@@ -63,10 +63,10 @@ func TestSendRequest_Timeout(t *testing.T) {
 	_, _, _, err := requester.SendRequest(client, cfg)
 
 	if err == nil {
-		t.Error("Expected timeout error, got nil")
-	} else if !strings.Contains(err.Error(), "Client.Timeout") && !strings.Contains(err.Error(), "deadline exceeded") {
-		// Go's http client error message for timeout varies slightly by version/context
-		t.Logf("Got expected error: %v", err)
+		t.Fatal("Expected timeout error, got nil")
+	}
+	if !strings.Contains(err.Error(), "Client.Timeout") && !strings.Contains(err.Error(), "deadline exceeded") {
+		t.Errorf("Expected a timeout error, got: %v", err)
 	}
 }
 
@@ -102,7 +102,9 @@ func TestSendRequest_Headers(t *testing.T) {
 			return
 		}
 		if r.Host != "custom-host.com" {
-			// Note: httptest server might ignore Host check or it might be complex to verify Host header arrived if library overrides it
+			t.Errorf("Expected Host 'custom-host.com', got %q", r.Host)
+			w.WriteHeader(400)
+			return
 		}
 		w.WriteHeader(200)
 	}))

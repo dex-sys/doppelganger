@@ -112,14 +112,27 @@ type signature struct {
 func SmartDiff(results []Result) {
 	fmt.Println("\n--- Smart Diffing (Auto Detection) ---")
 
-	if len(results) == 0 {
-		fmt.Println("  No results to analyze.")
+	// Only cluster successful responses: a failed/timed-out request (status 0)
+	// or an H2 RST (999) is not a race outcome and must not become a baseline or
+	// a "likely winner".
+	var valid []Result
+	excluded := 0
+	for _, r := range results {
+		if isFailedResult(r) {
+			excluded++
+			continue
+		}
+		valid = append(valid, r)
+	}
+
+	if len(valid) == 0 {
+		fmt.Printf("  No successful responses to analyze (%d failed).\n", excluded)
 		return
 	}
 
 	clusters := make(map[signature][]int)
 	var order []signature
-	for _, r := range results {
+	for _, r := range valid {
 		s := signature{r.StatusCode, r.Size, r.BodyHash}
 		if _, ok := clusters[s]; !ok {
 			order = append(order, s)
@@ -127,8 +140,12 @@ func SmartDiff(results []Result) {
 		clusters[s] = append(clusters[s], r.ID)
 	}
 
+	if excluded > 0 {
+		fmt.Printf("  (%d failed response(s) excluded.)\n", excluded)
+	}
+
 	if len(clusters) == 1 {
-		fmt.Printf("  All %d responses are identical (1 signature). No outlier detected.\n", len(results))
+		fmt.Printf("  All %d successful responses are identical (1 signature). No outlier detected.\n", len(valid))
 		return
 	}
 
@@ -142,11 +159,11 @@ func SmartDiff(results []Result) {
 		}
 	}
 
-	fmt.Printf("  %d distinct response signatures over %d responses.\n", len(clusters), len(results))
+	fmt.Printf("  %d distinct response signatures over %d successful responses.\n", len(clusters), len(valid))
 
 	// Only call out winners when there is a clear majority baseline; otherwise
 	// the responses are too heterogeneous to single one out confidently.
-	if maxLen <= len(results)/2 {
+	if maxLen <= len(valid)/2 {
 		fmt.Println("  No clear baseline (responses are heterogeneous). Signatures:")
 		sortSignatures(order, clusters)
 		for _, s := range order {
@@ -172,14 +189,31 @@ func sortSignatures(order []signature, clusters map[signature][]int) {
 	})
 }
 
+// isFailedResult reports whether a result represents a failed request rather
+// than a real server response (dial/read failure -> status 0, H2 RST -> 999).
+func isFailedResult(r Result) bool {
+	return r.StatusCode == 0 || r.StatusCode == 999
+}
+
 // percentile returns the p-th percentile (0-100) of a slice sorted ascending,
-// using nearest-rank over indices 0..n-1.
-func percentile(sorted []time.Duration, p int) time.Duration {
-	if len(sorted) == 0 {
+// linearly interpolating between ranks so small samples are not collapsed onto
+// the minimum.
+func percentile(sorted []time.Duration, p float64) time.Duration {
+	n := len(sorted)
+	if n == 0 {
 		return 0
 	}
-	idx := (p * (len(sorted) - 1)) / 100
-	return sorted[idx]
+	if n == 1 {
+		return sorted[0]
+	}
+	rank := p / 100 * float64(n-1)
+	lo := int(math.Floor(rank))
+	hi := int(math.Ceil(rank))
+	if lo == hi {
+		return sorted[lo]
+	}
+	frac := rank - float64(lo)
+	return sorted[lo] + time.Duration(frac*float64(sorted[hi]-sorted[lo]))
 }
 
 // TimeBasedAnalysis reports latency statistics and flags slow outliers.
@@ -192,15 +226,18 @@ func percentile(sorted []time.Duration, p int) time.Duration {
 func TimeBasedAnalysis(results []Result) {
 	fmt.Println("\n--- Time-Based Analysis (heuristic) ---")
 
+	// Only time successful responses: a timed-out request carries Duration≈Timeout
+	// with status 0 and would both inflate the mean/σ (hiding the real winner) and
+	// report itself as a slow outlier.
 	var samples []Result
 	for _, r := range results {
-		if r.Duration > 0 {
+		if r.Duration > 0 && !isFailedResult(r) {
 			samples = append(samples, r)
 		}
 	}
 
 	if len(samples) < 2 {
-		fmt.Println("  Not enough timing samples to analyze.")
+		fmt.Println("  Not enough successful timing samples to analyze.")
 		return
 	}
 

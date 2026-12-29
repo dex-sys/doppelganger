@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 	"time"
@@ -21,6 +22,11 @@ func RunH2(cfg *config.Config) []Result {
 	utils.Debug(cfg.Verbose, "Starting HTTP/2 Single Packet Attack with %d requests", cfg.Threads)
 
 	results := make([]Result, cfg.Threads)
+	// Label every result up front so reset/silent streams aren't mislabeled as
+	// worker 0 in the output.
+	for i := range results {
+		results[i].ID = i
+	}
 
 	u, err := url.Parse(cfg.URL) // Base URL
 	if err != nil {
@@ -28,9 +34,10 @@ func RunH2(cfg *config.Config) []Result {
 		return nil
 	}
 
+	// H2 runs over TLS; default to :443 when no port is given (IPv6-safe).
 	host := u.Host
-	if !strings.Contains(host, ":") {
-		host += ":443" // H2 typically runs on HTTPS
+	if u.Port() == "" {
+		host = net.JoinHostPort(u.Hostname(), "443")
 	}
 
 	// 1. Establish TLS Connection with ALPN "h2"
@@ -164,6 +171,15 @@ func RunH2(cfg *config.Config) []Result {
 	// Accumulate each stream's response body to fingerprint it for smart diffing.
 	bodies := make(map[int][]byte)
 
+	// Fingerprint every known stream's body on the way out — including the
+	// GOAWAY early return and streams with an empty body (which map to the
+	// "empty" marker via HashBody(nil)), so clusters match the other modes.
+	defer func() {
+		for _, idx := range streamMap {
+			results[idx].BodyHash = HashBody(bodies[idx])
+		}
+	}()
+
 	conn.SetReadDeadline(time.Now().Add(time.Duration(cfg.Timeout) * time.Second))
 
 	// HPACK Decoder
@@ -231,11 +247,7 @@ func RunH2(cfg *config.Config) []Result {
 		}
 	}
 
-	// Fingerprint each stream's accumulated body for smart diffing.
-	for idx, body := range bodies {
-		results[idx].BodyHash = HashBody(body)
-	}
-
+	// Body fingerprints are filled by the deferred loop above (covers GOAWAY too).
 	utils.Debug(cfg.Verbose, "Attack finished.")
 	return results
 }

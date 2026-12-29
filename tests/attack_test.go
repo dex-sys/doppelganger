@@ -62,14 +62,21 @@ func TestAttack_LastByte_FailDial(t *testing.T) {
 	cfg := &config.Config{
 		Method:     "GET",
 		URL:        "http://127.0.0.1:54321", // Closed port
-		Threads:    1,
+		Threads:    2,
 		AttackType: "lastbyte",
 		Repeat:     1,
 		Verbose:    false,
 		Timeout:    1,
 	}
-	engine.Start(cfg)
-	// Just ensure it doesn't panic and code path runs.
+	results := engine.RunLastByte(cfg)
+	if len(results) != cfg.Threads {
+		t.Fatalf("Expected %d results, got %d", cfg.Threads, len(results))
+	}
+	for i, r := range results {
+		if r.StatusCode != 0 {
+			t.Errorf("Result %d: expected status 0 on dial failure, got %d", i, r.StatusCode)
+		}
+	}
 }
 
 func TestAttack_H2_FailDial(t *testing.T) {
@@ -82,5 +89,7 @@ func TestAttack_H2_FailDial(t *testing.T) {
 		Verbose:    false,
 		Timeout:    1,
 	}
-	engine.Start(cfg)
+	if res := engine.RunH2(cfg); res != nil {
+		t.Errorf("Expected nil results on dial failure, got %v", res)
+	}
 }

@@ -49,9 +49,9 @@ func TestLastByteLatencyMeasuresResponse(t *testing.T) {
 func TestTimeBasedAnalysis_Outlier(t *testing.T) {
 	var results []engine.Result
 	for i := 0; i < 9; i++ {
-		results = append(results, engine.Result{ID: i, Duration: 10 * time.Millisecond})
+		results = append(results, engine.Result{ID: i, StatusCode: 200, Duration: 10 * time.Millisecond})
 	}
-	results = append(results, engine.Result{ID: 9, Duration: 500 * time.Millisecond})
+	results = append(results, engine.Result{ID: 9, StatusCode: 200, Duration: 500 * time.Millisecond})
 
 	out := captureStdout(t, func() { engine.TimeBasedAnalysis(results) })
 
@@ -64,7 +64,7 @@ func TestTimeBasedAnalysis_Outlier(t *testing.T) {
 func TestTimeBasedAnalysis_NoOutlier(t *testing.T) {
 	var results []engine.Result
 	for i := 0; i < 8; i++ {
-		results = append(results, engine.Result{ID: i, Duration: 10 * time.Millisecond})
+		results = append(results, engine.Result{ID: i, StatusCode: 200, Duration: 10 * time.Millisecond})
 	}
 	out := captureStdout(t, func() { engine.TimeBasedAnalysis(results) })
 
@@ -75,7 +75,7 @@ func TestTimeBasedAnalysis_NoOutlier(t *testing.T) {
 
 // TestTimeBasedAnalysis_FewSamples verifies graceful handling of too few samples.
 func TestTimeBasedAnalysis_FewSamples(t *testing.T) {
-	results := []engine.Result{{ID: 0, Duration: 10 * time.Millisecond}}
+	results := []engine.Result{{ID: 0, StatusCode: 200, Duration: 10 * time.Millisecond}}
 	out := captureStdout(t, func() { engine.TimeBasedAnalysis(results) })
 	if !strings.Contains(out, "Not enough") {
 		t.Errorf("Expected 'Not enough' message.\n%s", out)
