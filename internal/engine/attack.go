@@ -78,7 +78,7 @@ func RunFlood(cfg *config.Config) []Result {
 				results[id] = Result{ID: id, StatusCode: 0, Size: 0, Duration: duration}
 				return
 			}
-			defer resp.Body.Close()
+			// Note: SendRequest already drains and closes resp.Body.
 
 			status := resp.StatusCode
 			size := len(body)
