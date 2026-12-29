@@ -141,6 +141,8 @@ func RunH2(cfg *config.Config) []Result {
 	}
 
 	// 5. FIRE!
+	// Latency per stream is measured from this single synchronized write until
+	// that stream's response HEADERS frame arrives (see read loop below).
 	utils.Debug(cfg.Verbose, "Buffered %d bytes. Sending...", buf.Len())
 	start := time.Now()
 

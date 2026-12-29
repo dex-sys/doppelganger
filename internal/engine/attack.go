@@ -72,6 +72,9 @@ func RunFlood(cfg *config.Config) []Result {
 			utils.Debug(cfg.Verbose, "Worker %d ready", id)
 			gate.Ready()
 
+			// duration is the full round trip (request sent -> body read),
+			// measured inside SendRequest. See RunLastByte/RunH2 for the raw-socket
+			// equivalents; all three measure "fire -> response".
 			resp, body, duration, err := requester.SendRequest(client, &localCfg)
 			if err != nil {
 				utils.Debug(cfg.Verbose, "Worker %d failed: %v", id, err)
@@ -218,14 +221,15 @@ func RunLastByte(cfg *config.Config) []Result {
 			utils.Debug(cfg.Verbose, "Worker %d ready (partial sent)", id)
 			gate.Ready()
 
-			// Attack: Send last byte
+			// Attack: Send last byte. Latency is measured from the synchronized
+			// "fire" (releasing the final byte) until the server's response is
+			// read, so Duration reflects server processing time, not just the
+			// write syscall.
 			start := time.Now()
 			_, err = conn.Write(lastByte)
-			duration := time.Since(start)
-
 			if err != nil {
 				utils.Debug(cfg.Verbose, "Worker %d final write failed: %v", id, err)
-				results[id] = Result{ID: id, StatusCode: 0}
+				results[id] = Result{ID: id, StatusCode: 0, Duration: time.Since(start)}
 				return
 			}
 
@@ -233,6 +237,7 @@ func RunLastByte(cfg *config.Config) []Result {
 			buf := make([]byte, 4096)
 			conn.SetReadDeadline(time.Now().Add(time.Duration(cfg.Timeout) * time.Second))
 			n, _ := conn.Read(buf)
+			duration := time.Since(start)
 
 			statusCode := 0
 			size := 0
